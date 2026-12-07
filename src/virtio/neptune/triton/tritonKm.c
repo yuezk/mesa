@@ -35,6 +35,41 @@ tritonKmInit(TRITON_KM *km, HANDLE hRTAdapter, HANDLE hRTDevice,
    km->pCallbacks = pCallbacks;
 }
 
+HRESULT
+tritonKmSubmitGate(const TRITON_KM *km, HANDLE context, UINT64 token)
+{
+    /* GATE packet: VIOGPU_COMMAND_HDR + token, carried by value in the
+     * submission's private data (the KMD's mirror path; GPU VAs are not
+     * CPU-mappable, and the packet needs no DMA content). */
+    VIOGPU_DMA_PRIVATE priv;
+    memset(&priv, 0, sizeof(priv));
+    priv.magic = VIOGPU_DMA_PRIV_MAGIC;
+    priv.bodySize = sizeof(VIOGPU_COMMAND_HDR) + sizeof(UINT64);
+    VIOGPU_COMMAND_HDR *hdr = (VIOGPU_COMMAND_HDR *)priv.body;
+    hdr->type = VIOGPU_CMD_GATE;
+    hdr->size = sizeof(UINT64);
+    hdr->flags = 0;
+    hdr->ring_idx = 0;
+    memcpy(priv.body + sizeof(VIOGPU_COMMAND_HDR), &token, sizeof(UINT64));
+
+    D3DDDICB_SUBMITCOMMAND sub;
+    memset(&sub, 0, sizeof(sub));
+    /* A zero-length submission never becomes a real packet on the
+     * context queue -- dxgkrnl then sees the context idle at the app's
+     * queue::Signal and CPU-writes the monitored-fence value instantly,
+     * bypassing the gate entirely.  Point Commands at the KMD's shmem
+     * window base -- a GPU VA reserved in every process -- with a
+     * nominal length: the KMD never dereferences it. */
+    sub.Commands = 0x700000000ull;
+    sub.CommandLength = 64;
+    sub.BroadcastContextCount = 1;
+    sub.BroadcastContext[0] = context;
+    sub.pPrivateDriverData = &priv;
+    sub.PrivateDriverDataSize = sizeof(priv);
+
+    return km->pCallbacks->pfnSubmitCommandCb(km->hRTDevice, &sub);
+}
+
 void
 tritonKmDestroy(TRITON_KM *km)
 {

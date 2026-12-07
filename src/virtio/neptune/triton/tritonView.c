@@ -15,6 +15,8 @@
 
 #include "triton.h"
 #include "triton_log.h"
+/* The wire-side context and SDK headers define incompatible COM types. */
+extern uint64_t npt_d3d11_flush_dma_gate(void *context, D3D11_CONTEXT_TYPE type);
 
 /* ---------- per-resource view list + rotation support ---------- */
 
@@ -901,8 +903,21 @@ tritonFlush_WDDM2_0(D3D10DDI_HDEVICE hDevice, UINT ContextType, UINT FlushFlags)
     PTRITON_DEVICE pD = (PTRITON_DEVICE)(hDevice.pDrvPrivate);
     if (!pD) return FALSE;
     if (pD->pCtx3) {
-        ID3D11DeviceContext3_Flush1(pD->pCtx3, tritonContextFlagToEnum(ContextType), NULL);
-        return TRUE;
+        /* The runtime signals monitored fences on hKMContext. A plain host
+         * flush leaves that context idle while the GPU still owns the data. */
+        HRESULT hr = E_FAIL;
+        if (pD->hKMContext && pD->KTCallbacks.pfnSubmitCommandCb) {
+            UINT64 token = npt_d3d11_flush_dma_gate(pD->pCtx3,
+                                                    tritonContextFlagToEnum(ContextType));
+            if (token) {
+                EnterCriticalSection(&pD->kmCtxLock);
+                hr = tritonKmSubmitGate(&pD->Km, pD->hKMContext, token);
+                LeaveCriticalSection(&pD->kmCtxLock);
+            }
+        }
+        if (FAILED(hr))
+            tritonSetError(pD, hr);
+        return SUCCEEDED(hr);
     }
     return tritonFlush11_1(hDevice, FlushFlags);
 }

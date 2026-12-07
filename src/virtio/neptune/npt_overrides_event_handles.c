@@ -27,6 +27,7 @@
 #include "npt_com.h"
 #include "npt_device.h"
 #include "npt_event.h"
+#include "npt_dispatch.h"
 #include "npt_overrides.h"
 #include "npt_ring.h"
 
@@ -161,6 +162,21 @@ dev6_SetBackgroundProcessingMode_override(
 }
 
 /* ---------- ID3D11DeviceContext3::Flush1 ---------- */
+
+uint64_t
+npt_d3d11_flush_dma_gate(void *context, D3D11_CONTEXT_TYPE type)
+{
+   uint64_t proxy = npt_com_allocate_next_id();
+   uint64_t gate = npt_event_arm_proxy_gate(npt_com_self_device(context), proxy);
+   if (gate) {
+      struct npt_ring *ring = event_call_ring(context);
+      npt_async_ID3D11DeviceContext3_Flush1(ring, npt_com_self_id(context),
+                                            type, event_token_handle(proxy));
+      /* The armed event owns its own reference until the host signals it. */
+      npt_dispatch_event_release_ring(ring, proxy);
+   }
+   return gate;
+}
 
 static void NPT_STDMETHODCALLTYPE
 ctx3_Flush1_override(void *self, D3D11_CONTEXT_TYPE ContextType, HANDLE hEvent)

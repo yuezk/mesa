@@ -672,3 +672,24 @@ npt_event_gate_arm(struct npt_device *dev, uint64_t fence_obj_id,
    }
    return kmd_token;
 }
+
+uint64_t
+npt_event_arm_proxy_gate(struct npt_device *dev, uint64_t proxy)
+{
+   if (!dev || !dev->event)
+      return 0;
+   struct npt_event_state *st = dev->event;
+   struct npt_ring *ring = npt_device_method_ring(dev);
+   if (!npt_dispatch_event_register_ring(ring, proxy))
+      return 0;
+   const uint32_t idx = event_pick_ring(st);
+   /* Pair the kernel escape and the wire arm on the same event timeline. */
+   mtx_lock(&st->arm_mutex);
+   uint64_t gate = npt_renderer_arm_gate_fence(dev->renderer, idx);
+   if (gate && !npt_dispatch_event_arm_fence(ring, proxy, idx))
+      gate = 0;
+   mtx_unlock(&st->arm_mutex);
+   if (!gate)
+      npt_dispatch_event_release_ring(ring, proxy);
+   return gate;
+}

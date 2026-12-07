@@ -68,6 +68,12 @@ libneptune_umd = shared_library(
 )
 
 if with_tests
+  # Run manually in the guest after installing the Triton build under test.
+  executable(
+    'triton_fence_order_test',
+    files('tests/tritonFenceOrderTest.cpp'),
+    link_args : ['d3d11.lib'],
+  )
   test(
     'triton-cfg',
     executable(

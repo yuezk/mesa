@@ -52,6 +52,8 @@ void    tritonKmInit(TRITON_KM *km, HANDLE hRTAdapter, HANDLE hRTDevice,
 void    tritonKmDestroy(TRITON_KM *km);
 
 HRESULT tritonKmEscape(const TRITON_KM *km, VIOGPU_ESCAPE *esc);
+/* Caller supplies the kernel context and serializes its submissions. */
+HRESULT tritonKmSubmitGate(const TRITON_KM *km, HANDLE context, UINT64 token);
 void    tritonKmEnsureRuntimeCtx(TRITON_KM *km);
 void    tritonKmRequestResidency(TRITON_KM *km, D3DKMT_HANDLE hAllocation);
 

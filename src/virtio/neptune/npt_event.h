@@ -51,6 +51,10 @@ uint64_t npt_event_arm(struct npt_device *dev, void *hEvent);
 int npt_event_arm_token_fd(struct npt_device *dev, uint64_t token);
 void npt_event_release_token(struct npt_device *dev, uint64_t token);
 
+/* Register a one-shot event proxy and arm a KMD gate on its signal.
+ * After queuing Flush1, the caller releases the registration reference. */
+uint64_t npt_event_arm_proxy_gate(struct npt_device *dev, uint64_t proxy);
+
 /* Monitored-fence gate arm (see npt_event.c): arms a GATE_WAIT on the
  * drain fence reaching `value` and the matching KMD event-ring fence.
  * Returns the KMD gate token (0 on failure). */
